@@ -76,7 +76,8 @@ public class MagicPolygonTests : IDisposable
 
     private static void WaitFor(Func<bool> condition, string what)
     {
-        var until = DateTime.UtcNow.AddSeconds(5);
+        // Generous: a loaded CI runner can take more than 5 s. A passing run returns as soon as the condition holds.
+        var until = DateTime.UtcNow.AddSeconds(30);
         while (!condition())
         {
             Assert.True(DateTime.UtcNow < until, $"timed out waiting for: {what}");
