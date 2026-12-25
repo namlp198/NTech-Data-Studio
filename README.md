@@ -4,6 +4,10 @@
 
 Tên hiển thị là **NTech Labeling Studio** (trước đây là NTech Data Studio, xem [quyết định 0021](decisions/0021_display-name-labeling-studio.md)). Namespace, assembly và project vẫn là `NTech.DataStudio.*`.
 
+## Purpose
+
+NTech Labeling Studio: ứng dụng desktop offline biến ảnh thô thành dataset sạch, gán nhãn, tăng cường và xuất dữ liệu train cho YOLO26 và COCO.
+
 ## Trạng thái
 
 Chạy được: tạo/mở project, Module 1 Prepare (import, audit, làm sạch, chuẩn hóa) và Module 2 Annotate (box, polygon, rotated box, tag, class, undo/redo, tự lưu) và Module 3 Dataset (chia train/val/test, preprocessing, tăng cường, preview, tạo version). Module 4 Export (YOLO26 detect, segment, OBB, classify; COCO; kiểm tra trước khi xuất; zip). Chưa có nhập nhãn có sẵn vào project. Xem [docs/00_CONTEXT.md](docs/00_CONTEXT.md).
@@ -48,3 +52,7 @@ scripts\deploy.bat -Version 0.2.0 -Destination \\server\releases\DataStudio
 - NTech Trainer: repo [NTech-Trainer](https://github.com/namlp198/NTech-Trainer)
 - [Quyết định kiến trúc](decisions/0000_INDEX.md)
 - [Quy trình làm việc với AI](docs/README_AI_WORKFLOW.md)
+
+## Build and run
+
+Xem `Lệnh thường dùng` và `Build và phát hành` phía trên: `dotnet build NTech.DataStudio.slnx`, `dotnet test NTech.DataStudio.slnx`, `scripts\package.bat`.
