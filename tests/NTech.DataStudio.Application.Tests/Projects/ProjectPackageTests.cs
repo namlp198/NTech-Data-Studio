@@ -157,14 +157,19 @@ public class ProjectPackageTests : IDisposable
         Assert.EndsWith("_v001.zip", again.FilePath);
     }
 
+    // Progress<T> posts to the thread pool, so reports could still be on their way when the test looks.
+    private sealed class SyncProgress(List<PackageProgress> reports) : IProgress<PackageProgress>
+    {
+        public void Report(PackageProgress value) => reports.Add(value);
+    }
+
     [Fact]
     public async Task Pack_ReportsProgressUpToTheWholeSize()
     {
         await NewProject();
         var reports = new List<PackageProgress>();
 
-        await _service.PackAsync(Out, new PackageOptions(), new Progress<PackageProgress>(reports.Add));
-        await Task.Delay(100);
+        await _service.PackAsync(Out, new PackageOptions(), new SyncProgress(reports));
 
         Assert.NotEmpty(reports);
         Assert.All(reports, report => Assert.InRange(report.Fraction, 0, 1));
