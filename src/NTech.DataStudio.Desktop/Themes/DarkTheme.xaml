@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-        NTech Data Studio dark theme. Tokens are aggregated in _Tokens.xaml and each
+        NTech Labeling Studio dark theme. Tokens are aggregated in _Tokens.xaml and each
         component dictionary self-merges them, so token StaticResources resolve
         regardless of merge nesting. docs/design/DESIGN_SYSTEM.md.
     -->
@@ -19,6 +19,8 @@
         <ResourceDictionary Source="pack://application:,,,/NTech.DataStudio.Desktop;component/Themes/Components/Progress.xaml" />
         <ResourceDictionary Source="pack://application:,,,/NTech.DataStudio.Desktop;component/Themes/Components/Lists.xaml" />
         <ResourceDictionary Source="pack://application:,,,/NTech.DataStudio.Desktop;component/Themes/Components/Slider.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/NTech.DataStudio.Desktop;component/Themes/Components/Settings.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/NTech.DataStudio.Desktop;component/Themes/Components/Help.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
 </ResourceDictionary>

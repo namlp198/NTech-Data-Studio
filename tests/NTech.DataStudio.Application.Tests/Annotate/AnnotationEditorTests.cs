@@ -134,7 +134,7 @@ public class AnnotationEditorTests : IDisposable
         _editor.CycleTool(1);
 
         Assert.Null(_editor.Drawing);
-        Assert.Equal(AnnotateTool.RotatedBox, _editor.Tool);
+        Assert.Equal(AnnotateTool.MagicPolygon, _editor.Tool);
         Assert.Empty(Document.Annotations);
     }
 
@@ -442,6 +442,40 @@ public class AnnotationEditorTests : IDisposable
     }
 
     [Fact]
+    public void Select_DoubleClickOnAPolygonVertexRemovesIt()
+    {
+        _editor.SetTool(AnnotateTool.Polygon);
+        foreach (var (x, y) in new[] { (10.0, 10.0), (90.0, 10.0), (90.0, 60.0), (10.0, 60.0) })
+            Click(x, y);
+        _editor.Finish();
+        _editor.SetTool(AnnotateTool.Select);
+        Click(50, 30);
+
+        Click(90, 10, count: 2);
+
+        var points = Document.Annotations.Single().Points;
+        Assert.Equal(3, points.Count);
+        Assert.DoesNotContain(new PixelPoint(90, 10), points);
+    }
+
+    [Fact]
+    public void Select_DoubleClickOnATriangleVertexKeepsItAndSaysWhy()
+    {
+        _editor.SetTool(AnnotateTool.Polygon);
+        Click(10, 10);
+        Click(90, 10);
+        Click(50, 80);
+        _editor.Finish();
+        _editor.SetTool(AnnotateTool.Select);
+        Click(50, 30);
+
+        Click(90, 10, count: 2);
+
+        Assert.Equal(3, Document.Annotations.Single().Points.Count);
+        Assert.NotNull(_editor.Message);
+    }
+
+    [Fact]
     public void Select_PolygonVertexDragThatWouldCrossItselfKeepsTheLastValidShape()
     {
         _editor.SetTool(AnnotateTool.Polygon);
@@ -472,6 +506,128 @@ public class AnnotationEditorTests : IDisposable
 
         Assert.True(_editor.Undo());
         Assert.Single(Document.Annotations);
+    }
+
+    [Fact]
+    public void CtrlClick_AddsAndRemovesLabelsFromTheSelection()
+    {
+        DrawBox(10, 10, 40, 40);
+        DrawBox(60, 10, 90, 40);
+        DrawBox(110, 10, 140, 40);
+
+        Click(25, 25);
+        _editor.PointerDown(new PixelPoint(75, 25), Tolerance, additive: true);
+        _editor.PointerDown(new PixelPoint(125, 25), Tolerance, additive: true);
+        Assert.Equal(3, _editor.SelectionCount);
+
+        _editor.PointerDown(new PixelPoint(75, 25), Tolerance, additive: true);
+        Assert.Equal(2, _editor.SelectionCount);
+        Assert.Equal(3, Document.Annotations.Count);
+    }
+
+    [Fact]
+    public void DeleteSelected_RemovesAllSelectedLabelsInOneEditAndUndoBringsThemBack()
+    {
+        DrawBox(10, 10, 40, 40);
+        DrawBox(60, 10, 90, 40);
+        DrawBox(110, 10, 140, 40);
+        _editor.SelectMany(Document.Annotations.Take(2).Select(annotation => annotation.Id));
+
+        Assert.True(_editor.DeleteSelected());
+        Assert.Single(Document.Annotations);
+        Assert.Equal(0, _editor.SelectionCount);
+
+        Assert.True(_editor.Undo());
+        Assert.Equal(3, Document.Annotations.Count);
+    }
+
+    [Fact]
+    public void DeleteSelected_KeepsLockedLabelsAndSaysSo()
+    {
+        DrawBox(10, 10, 40, 40);
+        DrawBox(60, 10, 90, 40);
+        _editor.SelectAll();
+        _editor.ToggleLocked(Document.Annotations[0].Id);
+
+        Assert.True(_editor.DeleteSelected());
+
+        Assert.Single(Document.Annotations);
+        Assert.Contains("khóa", _editor.Message);
+    }
+
+    [Fact]
+    public void ChangeSelectedClass_AppliesToEverySelectedLabel()
+    {
+        DrawBox(10, 10, 40, 40);
+        DrawBox(60, 10, 90, 40);
+        _editor.SelectAll();
+
+        Assert.True(_editor.ChangeSelectedClass(_otherClassId));
+
+        Assert.All(Document.Annotations, annotation => Assert.Equal(_otherClassId, annotation.ClassId));
+        Assert.True(_editor.Undo());
+        Assert.All(Document.Annotations, annotation => Assert.Equal(_classId, annotation.ClassId));
+    }
+
+    private Annotation Model(double x) => new(
+        Guid.NewGuid(), Document.ImageId, _classId, ShapeKind.Polygon,
+        new[] { new PixelPoint(x, 10), new PixelPoint(x + 20, 10), new PixelPoint(x + 10, 30) },
+        AnnotationSource.Model, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+
+    [Fact]
+    public void AddAutoLabels_ReplaceRemovesTheOldOnesOfTheSameKindInTheSameEdit_AddKeepsThem()
+    {
+        Assert.True(_editor.AddAutoLabels(new[] { Model(100) }, replaceExisting: false));
+        Assert.True(_editor.AddAutoLabels(new[] { Model(130) }, replaceExisting: false));
+        Assert.Equal(2, Document.Annotations.Count);
+
+        Assert.True(_editor.AddAutoLabels(new[] { Model(120), Model(150), Model(180) }, replaceExisting: true));
+        Assert.Equal(3, Document.Annotations.Count);
+        Assert.All(Document.Annotations, annotation => Assert.Equal(AnnotationSource.Model, annotation.Source));
+
+        Assert.True(_editor.Undo());
+        Assert.Equal(2, Document.Annotations.Count);
+    }
+
+    // Decision 0022: an image holds boxes or polygons, never both, so a labeler of the other shape is refused.
+    [Fact]
+    public void AddAutoLabels_PolygonsAreRefusedOnAnImageWithBoxes_AndTheBoxesStay()
+    {
+        DrawBox(10, 10, 40, 40);
+        DrawBox(60, 10, 90, 40);
+
+        Assert.False(_editor.AddAutoLabels(new[] { Model(100) }, replaceExisting: false));
+        Assert.False(_editor.AddAutoLabels(new[] { Model(100) }, replaceExisting: true));
+
+        Assert.Equal(2, Document.Annotations.Count(annotation => annotation.Kind == ShapeKind.Box));
+        Assert.DoesNotContain(Document.Annotations, annotation => annotation.Kind == ShapeKind.Polygon);
+        Assert.Contains("đã có box", _editor.Message);
+    }
+
+    [Fact]
+    public void AddAutoLabels_BoxesAreRefusedOnAnImageWithPolygons_AndThePolygonsStay()
+    {
+        Assert.True(_editor.AddAutoLabels(new[] { Model(100), Model(150) }, replaceExisting: false));
+        var now = DateTimeOffset.UtcNow;
+        var box = new Annotation(Guid.NewGuid(), Document.ImageId, _classId, ShapeKind.Box,
+            new PixelRect(5, 5, 20, 20).Corners(), AnnotationSource.Model, now, now);
+
+        Assert.False(_editor.AddAutoLabels(new[] { box }, replaceExisting: false));
+
+        Assert.Equal(2, Document.Annotations.Count(annotation => annotation.Kind == ShapeKind.Polygon));
+        Assert.DoesNotContain(Document.Annotations, annotation => annotation.Kind == ShapeKind.Box);
+        Assert.Contains("đã có polygon", _editor.Message);
+    }
+
+    [Fact]
+    public void ABoxDrawnOnAnImageWithPolygons_IsRefusedWithAMessage()
+    {
+        Assert.True(_editor.AddAutoLabels(new[] { Model(100) }, replaceExisting: false));
+
+        DrawBox(10, 10, 40, 40);
+
+        Assert.DoesNotContain(Document.Annotations, annotation => annotation.Kind == ShapeKind.Box);
+        Assert.Contains("đã có polygon", _editor.Message);
     }
 
     [Fact]

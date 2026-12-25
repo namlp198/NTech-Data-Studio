@@ -15,6 +15,27 @@ public interface IAnnotationStore : IDisposable
     /// <summary>Active masters in id order.</summary>
     IReadOnlyList<AnnotateImage> LoadImages();
 
+    /// <summary>When on, only images with <see cref="AnnotateImage.InDataset"/> go into a dataset version; when off, every labeled image does.</summary>
+    bool LoadSelectionOnly();
+
+    void SetSelectionOnly(bool value);
+
+    void SetInDataset(long imageId, bool value);
+
+    /// <summary>Sets the flag of many images in one transaction (select all, clear, invert).</summary>
+    void SetInDatasetMany(IReadOnlyCollection<long> imageIds, bool value);
+
+    /// <summary>
+    /// Takes images out of the project: marks them rejected (no file is touched, labels stay) and remembers their status. Decision 0005 and 0022.
+    /// </summary>
+    void DeleteImages(IReadOnlyCollection<long> imageIds);
+
+    /// <summary>Ids of the images deleted from Annotate, which <see cref="RestoreImages"/> can bring back.</summary>
+    IReadOnlyList<long> LoadDeletedIds();
+
+    /// <summary>Puts deleted images back with the status they had.</summary>
+    void RestoreImages(IReadOnlyCollection<long> imageIds);
+
     ImageContent LoadContent(long imageId);
 
     /// <exception cref="InvalidOperationException">The image no longer exists.</exception>

@@ -16,7 +16,7 @@ Canvas ảnh full-bleed, mọi thứ khác nổi lên trên. Mỗi thao tác đ�
 | Box | Kéo hai góc. Có đường gióng toàn ảnh. Bấm không kéo thì không tạo gì |
 | Polygon | Bấm từng đỉnh. Enter hoặc bấm lại đỉnh đầu để đóng; Backspace bỏ đỉnh vừa vẽ (đỉnh cuối cùng thì hủy cả hình); Esc hủy. Hình tự cắt không kết thúc được và có thông báo |
 | Rotated box | Kéo trục chính, rồi bấm để chốt bề rộng. Bấm-bấm-bấm cũng được |
-| Chọn | Bấm để chọn hình trên cùng. Kéo hình để di chuyển. Kéo ô vuông ở đỉnh để sửa. Bấm đúp lên cạnh polygon để thêm đỉnh. Delete để xóa |
+| Chọn | Bấm để chọn hình trên cùng. Kéo hình để di chuyển. Kéo ô vuông ở đỉnh để sửa. Bấm đúp lên cạnh polygon để thêm đỉnh, bấm đúp lên đỉnh để bỏ đỉnh (giữ tối thiểu 3 đỉnh, không để polygon tự cắt). Delete để xóa |
 | Tag | Gắn nhãn phân loại cho cả ảnh: tick ô cạnh class, hoặc bấm phím số |
 
 - Mọi điểm bị kẹp trong ảnh. Kéo đỉnh polygon vào chỗ làm hình tự cắt thì đỉnh dừng ở vị trí hợp lệ gần nhất. Kéo góc box giữ cạnh song song trục; kéo góc rotated box giữ nguyên góc xoay và chân vào góc đối diện, nếu vượt biên thì hộp co lại chứ không méo.
@@ -25,10 +25,12 @@ Canvas ảnh full-bleed, mọi thứ khác nổi lên trên. Mỗi thao tác đ�
 
 ## Phím tắt
 
+Bảng dưới là phím mặc định. Đổi được ở màn hình Cài đặt (`SETTINGS.md`, quyết định 0015); riêng 1 đến 9 và chuột cố định. Space vẫn là "giữ và kéo để pan"; nếu gán Space cho một hành động thì hành động chạy khi nhả Space mà chưa kéo pan. Tooltip trên thanh công cụ luôn ghi phím đang dùng.
+
 | Phím | Chức năng |
 | --- | --- |
-| V (hoặc S), B, P, R, T | Chọn, Box, Polygon, Rotated box, Tag |
-| Q, Shift+Q | Công cụ kế, công cụ trước trong thanh công cụ (Chọn, Box, Polygon, Rotated box, Tag, Pan, rồi quay vòng); đang vẽ dở thì bỏ hình dở |
+| V (hoặc S), B, P, M, R, T | Chọn, Box, Polygon, Magic polygon, Rotated box, Tag |
+| Q, Shift+Q | Công cụ kế, công cụ trước trong thanh công cụ (Chọn, Box, Polygon, Magic polygon, Rotated box, Tag, Pan, rồi quay vòng); đang vẽ dở thì bỏ hình dở |
 | + và - | Phóng to, thu nhỏ quanh tâm khung |
 | 1–9 | Chọn class. Công cụ Tag: gắn hoặc bỏ tag. Công cụ Chọn đang chọn một hình: đổi class của hình |
 | A, D hoặc ←, → | Ảnh trước, ảnh sau (theo bộ lọc đang bật) |
@@ -103,3 +105,31 @@ Nhả chuột phải lên một nhãn (đang hiện, không đang vẽ dở, cô
 | Icon + Xóa (chữ đỏ) | Xóa nhãn (undo được) |
 
 Nhãn bị khóa thì Class và Xóa bị làm mờ. Chuột phải lên chỗ trống không hiện menu. `AnnotationEditor.LabelAt` tìm nhãn dưới con trỏ; mọi thay đổi vẫn đi qua `AnnotateService.Execute`.
+
+## Công cụ theo task mục tiêu
+
+Project có một hoặc nhiều task mục tiêu (quyết định 0014 và 0019, tích ở màn hình Project). Rail bật công cụ vẽ khi bất kỳ task nào của project cần nó (project Detect + Segment bật cả Box, Polygon và Magic polygon). Với từng task: Detect bật Box, Segment bật Polygon, OBB bật Rotated box, Classify bật Tag. Chọn và Pan luôn bật. Công cụ tắt bị làm mờ, tooltip nói vì sao ("tắt vì project nhắm ..."), phím tắt của nó không làm gì (hiện lời nhắc ở thanh trạng thái), và Q / Shift+Q bỏ qua nó. Đổi task giữa lúc đang dùng một công cụ vừa bị tắt thì về Chọn. Nhãn đã có thuộc loại khác vẫn hiện và sửa được. Project chưa chọn task (project cũ) bật mọi công cụ như trước. Logic ở `TaskTools` và `AnnotationEditor.TargetTasks`.
+
+## Magic polygon (tự tách vật thể)
+
+Công cụ thứ ba trên thanh công cụ (biểu tượng đũa phép, phím M), để gán nhãn segment nhanh (quyết định 0016). Chỉ bật khi project nhắm Segment (hoặc chưa chọn task) và đã có model SAM.
+
+- **Rê chuột:** đa giác xem trước của vật thể dưới con trỏ hiện ngay, màu class đang chọn. Ảnh mới thì chờ vài giây ("Đang phân tích ảnh..." ở đầu khung), sau đó mỗi vị trí chuột mất khoảng 0,1 đến 0,2 giây; rê nhanh thì các vị trí trung gian bị bỏ, chỉ vị trí cuối được tính.
+- **Công tắc "Kéo khung + zoom"** (giữa trên cùng, nhớ giữa các lần chạy). Tắt: rê chuột xem trước, bấm để lấy, phân tích cả ảnh. Bật: chỉ kéo khung mới lấy vật (bấm đơn không làm gì), có phân tích theo vùng zoom.
+- **Kéo khung:** kéo một khung quanh vật thể rồi nhả chuột: lấy vật trong khung. Dùng cho vật nhỏ hoặc ít tương phản mà bấm một điểm không chọn đúng (băng dính đen trên dây đen, dây thít).
+- **Phóng to:** khi zoom đến lúc màn hình chỉ còn dưới 60% ảnh, app phân tích riêng phần đang xem (dòng "Đang phân tích vùng đang xem..." khoảng 1,5 giây, đường chấm là vùng đó), nên vật nhỏ được tách chính xác hơn. Ngoài vùng chấm thì chưa có xem trước cho đến khi phân tích lại.
+- **Bấm trái:** lấy đa giác thành nhãn Polygon của class đang chọn (như nhãn vẽ tay: sửa đỉnh, undo, lưu). Công cụ vẫn bật để lấy vật thể tiếp theo.
+- **Tinh chỉnh trước khi lấy:** Shift+bấm thêm điểm trong vật thể, bấm phải thêm điểm ngoài vật thể (đánh dấu xanh và đỏ); Backspace bỏ điểm vừa thêm. Ở công cụ này bấm phải không mở menu nhãn.
+- **Thiếu model:** nút bị làm mờ, tooltip nói lý do và chỉ sang Cài đặt, nơi có nút Tải model (xem `SETTINGS.md`). Thư mục model: `%LOCALAPPDATA%\NTech\DataStudio\models\sam\` (`mobile_sam_image_encoder.onnx`, `sam_mask_decoder_single.onnx`).
+- **Chưa làm:** phân tích trước ảnh kế, tách theo hộp, lỗ bên trong polygon.
+
+## Gán tự động bằng model (quyết định 0017 và 0018)
+
+- Các nút "Gán tự động" và "Gán tự động tất cả" ở dải ảnh chỉ có khi bật tùy chọn nâng cao "Bật gán nhãn tự động" ở Cài đặt (mặc định tắt).
+- Cách gán chọn ở Cài đặt: model segment (tự vẽ polygon), hoặc model detect + SAM (detect tìm khung, SAM cắt từng khung). Vật thể mà SAM không cắt được giữ là polygon 4 đỉnh (khung), và dòng thông báo cuối lượt nói số lượng để bạn sửa tay.
+
+### Gán tự động theo task (quyết định 0019)
+
+- Project có cả Detect và Segment: ô "Gán tự động theo task" (AutomationId `AnnotateAutoLabelTask`) hiện cạnh các nút Gán tự động. Detect gán **box** từ model detect; Segment gán **polygon** (model segment, hoặc detect + SAM). Project một task không có ô này.
+- "Xóa hết, gán mới" chỉ xóa nhãn cùng loại hình với thứ sắp gán (polygon hoặc box); nhãn loại kia và nhãn khóa được giữ.
+- Mỗi task có ngưỡng tin cậy riêng ở Cài đặt.

@@ -13,3 +13,6 @@ __pycache__/
 .pytest_cache/
 *.pt
 *.onnx
+
+# Local build output (foundations/docs/RELEASE-BUILDS.md)
+outputs/temporary/
