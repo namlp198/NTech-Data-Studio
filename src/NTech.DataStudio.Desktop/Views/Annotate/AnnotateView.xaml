@@ -72,56 +72,79 @@
                                            AutomationProperties.Name="Vùng gán nhãn" />
             </Border>
 
-            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Style="{StaticResource Text.Body}" Foreground="{StaticResource Brush.Status.Error}"
-                       AutomationProperties.AutomationId="AnnotateImageError"
-                       Visibility="{Binding ImageError, Converter={StaticResource NullToCollapsed}}"
-                       Text="{Binding ImageError}" />
-            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Style="{StaticResource Text.Secondary}" Text="Đang mở ảnh..."
-                       Visibility="{Binding IsImageLoading, Converter={StaticResource BoolToVisibility}}" />
+            <Border Style="{StaticResource Overlay.TextBacking}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Visibility="{Binding ImageError, Converter={StaticResource NullToCollapsed}}">
+                <ContentControl Style="{StaticResource Status.Label}" Tag="error" MaxWidth="640"
+                                FontSize="{StaticResource FontSize.Body}"
+                                AutomationProperties.AutomationId="AnnotateImageError"
+                                Content="{Binding ImageError}" />
+            </Border>
+            <!-- Magic polygon: pointer or dragged-box mode, then what it is doing or why it cannot run -->
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="{StaticResource Inset.XL}"
+                        Visibility="{Binding IsMagicTool, Converter={StaticResource BoolToVisibility}}">
+                <Border HorizontalAlignment="Center" Style="{StaticResource Surface.Card}" Padding="{StaticResource Inset.SM}">
+                    <CheckBox Content="Kéo khung + zoom" IsChecked="{Binding MagicBoxMode}"
+                              ToolTip="{Binding MagicBoxModeTip}"
+                              AutomationProperties.AutomationId="MagicBoxMode" />
+                </Border>
+                <Border HorizontalAlignment="Center" Margin="{StaticResource Gap.Top.SM}"
+                        Style="{StaticResource Surface.Card}" Padding="{StaticResource Inset.SM}"
+                        Visibility="{Binding HasMagicStatus, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" MaxWidth="560"
+                               AutomationProperties.AutomationId="MagicStatus"
+                               Text="{Binding MagicStatus}" />
+                </Border>
+            </StackPanel>
+
+            <Border Style="{StaticResource Overlay.TextBacking}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Visibility="{Binding IsImageLoading, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource Text.Secondary}" Text="Đang mở ảnh..." />
+            </Border>
 
             <!-- Tool rail -->
             <Border Style="{StaticResource Overlay.ToolRail}" HorizontalAlignment="Left" VerticalAlignment="Center"
                     Margin="{StaticResource Layout.AnnotateRailMargin}">
                 <StackPanel Margin="{StaticResource Inset.XS}">
                     <RadioButton Style="{StaticResource ToolRail.ToggleButton}" GroupName="annotateTools"
-                                 Tag="{StaticResource Icon.Select}" ToolTip="Chọn và sửa (V hoặc S). Q và Shift+Q: công cụ kế và trước. Kéo vùng trống: pan ảnh. Esc: về công cụ này"
+                                 Tag="{StaticResource Icon.Select}" ToolTip="{Binding Hints[SelectTool]}"
                                  AutomationProperties.Name="Công cụ Chọn" IsChecked="{Binding IsSelectTool}" />
                     <RadioButton Style="{StaticResource ToolRail.ToggleButton}" GroupName="annotateTools"
-                                 Tag="{StaticResource Icon.Box}" ToolTip="Bounding box (B)"
-                                 AutomationProperties.Name="Công cụ Box" IsChecked="{Binding IsBoxTool}" />
+                                 Tag="{StaticResource Icon.Box}" ToolTip="{Binding BoxToolTip}" ToolTipService.ShowOnDisabled="True"
+                                 AutomationProperties.Name="Công cụ Box" IsChecked="{Binding IsBoxTool}" IsEnabled="{Binding IsBoxToolEnabled}" />
                     <RadioButton Style="{StaticResource ToolRail.ToggleButton}" GroupName="annotateTools"
-                                 Tag="{StaticResource Icon.Polygon}" ToolTip="Polygon (P)"
-                                 AutomationProperties.Name="Công cụ Polygon" IsChecked="{Binding IsPolygonTool}" />
+                                 Tag="{StaticResource Icon.Polygon}" ToolTip="{Binding PolygonToolTip}" ToolTipService.ShowOnDisabled="True"
+                                 AutomationProperties.Name="Công cụ Polygon" IsChecked="{Binding IsPolygonTool}" IsEnabled="{Binding IsPolygonToolEnabled}" />
                     <RadioButton Style="{StaticResource ToolRail.ToggleButton}" GroupName="annotateTools"
-                                 Tag="{StaticResource Icon.Obb}" ToolTip="Rotated box (R)"
-                                 AutomationProperties.Name="Công cụ OBB" IsChecked="{Binding IsObbTool}" />
+                                 Tag="{StaticResource Icon.Magic}" ToolTip="{Binding MagicToolTip}" ToolTipService.ShowOnDisabled="True"
+                                 AutomationProperties.Name="Công cụ Magic polygon" IsChecked="{Binding IsMagicTool}" IsEnabled="{Binding IsMagicToolEnabled}" />
                     <RadioButton Style="{StaticResource ToolRail.ToggleButton}" GroupName="annotateTools"
-                                 Tag="{StaticResource Icon.Tag}" ToolTip="Tag cả ảnh (T)"
-                                 AutomationProperties.Name="Công cụ Tag" IsChecked="{Binding IsTagTool}" />
+                                 Tag="{StaticResource Icon.Obb}" ToolTip="{Binding ObbToolTip}" ToolTipService.ShowOnDisabled="True"
+                                 AutomationProperties.Name="Công cụ OBB" IsChecked="{Binding IsObbTool}" IsEnabled="{Binding IsObbToolEnabled}" />
+                    <RadioButton Style="{StaticResource ToolRail.ToggleButton}" GroupName="annotateTools"
+                                 Tag="{StaticResource Icon.Tag}" ToolTip="{Binding TagToolTip}" ToolTipService.ShowOnDisabled="True"
+                                 AutomationProperties.Name="Công cụ Tag" IsChecked="{Binding IsTagTool}" IsEnabled="{Binding IsTagToolEnabled}" />
 
                     <Border Height="{StaticResource Layout.DividerThickness}" Margin="{StaticResource Inset.SM}" Background="{StaticResource Brush.Border.Default}" />
 
-                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.Undo}" ToolTip="Hoàn tác (Ctrl+Z)"
+                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.Undo}" ToolTip="{Binding Hints[Undo]}"
                             AutomationProperties.Name="Hoàn tác" Command="{Binding UndoCommand}" />
-                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.Redo}" ToolTip="Làm lại (Ctrl+Y)"
+                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.Redo}" ToolTip="{Binding Hints[Redo]}"
                             AutomationProperties.Name="Làm lại" Command="{Binding RedoCommand}" />
-                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.Delete}" ToolTip="Xóa nhãn đang chọn (Delete)"
+                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.Delete}" ToolTip="{Binding Hints[Delete]}"
                             AutomationProperties.Name="Xóa nhãn" Command="{Binding DeleteSelectedCommand}" />
-                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.Visibility}" ToolTip="Ẩn/hiện mọi nhãn (H)"
+                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.Visibility}" ToolTip="{Binding Hints[ToggleShapes]}"
                             AutomationProperties.Name="Ẩn hiện nhãn" Command="{Binding ToggleHideAllCommand}" />
 
                     <Border Height="{StaticResource Layout.DividerThickness}" Margin="{StaticResource Inset.SM}" Background="{StaticResource Brush.Border.Default}" />
 
-                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.FitFrame}" ToolTip="Vừa khung (F)"
+                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.FitFrame}" ToolTip="{Binding Hints[FitView]}"
                             AutomationProperties.Name="Vừa khung" Command="{Binding FitCommand}" />
                     <RadioButton Style="{StaticResource ToolRail.ToggleButton}" GroupName="annotateTools"
-                                 Tag="{StaticResource Icon.Pan}" ToolTip="Pan: kéo ảnh bằng chuột trái (G). Cũng giữ Space rồi kéo, hoặc kéo chuột giữa"
+                                 Tag="{StaticResource Icon.Pan}" ToolTip="{Binding Hints[PanTool]}"
                                  AutomationProperties.Name="Công cụ Pan" IsChecked="{Binding IsPanTool}" />
-                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.ZoomIn}" ToolTip="Phóng to (+)"
+                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.ZoomIn}" ToolTip="{Binding Hints[ZoomIn]}"
                             AutomationProperties.Name="Phóng to" Command="{Binding ZoomInCommand}" />
-                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.ZoomOut}" ToolTip="Thu nhỏ (-)"
+                    <Button Style="{StaticResource ToolRail.Button}" Tag="{StaticResource Icon.ZoomOut}" ToolTip="{Binding Hints[ZoomOut]}"
                             AutomationProperties.Name="Thu nhỏ" Command="{Binding ZoomOutCommand}" />
                 </StackPanel>
             </Border>
@@ -138,11 +161,14 @@
             </Border>
 
             <!-- Hint or error from the editor -->
-            <Border Style="{StaticResource Badge.Pill}" HorizontalAlignment="Center" VerticalAlignment="Top"
+            <Border Style="{StaticResource Overlay.TextBacking}"
+                    HorizontalAlignment="Center" VerticalAlignment="Top"
                     Margin="{StaticResource Layout.AnnotateHintMargin}"
                     Visibility="{Binding EditorMessage, Converter={StaticResource NullToCollapsed}}">
-                <TextBlock Style="{StaticResource Text.Body}" Foreground="{StaticResource Brush.Status.Warning}"
-                           AutomationProperties.AutomationId="AnnotateMessage" Text="{Binding EditorMessage}" />
+                <ContentControl Style="{StaticResource Status.Label}" Tag="warn"
+                                FontSize="{StaticResource FontSize.Body}"
+                                AutomationProperties.AutomationId="AnnotateMessage"
+                                Content="{Binding EditorMessage}" />
             </Border>
 
             <!-- Right panel: classes and the labels of this image -->
@@ -245,7 +271,14 @@
                         <TextBlock Style="{StaticResource Text.SectionHeader}" Margin="{StaticResource Gap.Top.LG}" Text="Nhãn của ảnh" />
                         <ListBox Margin="{StaticResource Gap.Top.SM}" MaxHeight="{StaticResource Layout.LabelListMaxHeight}"
                                  AutomationProperties.Name="Danh sách nhãn"
-                                 ItemsSource="{Binding Labels}" SelectedItem="{Binding SelectedLabel}">
+                                 SelectionMode="Extended" VirtualizingPanel.IsVirtualizing="False"
+                                 ToolTip="Ctrl hoặc Shift + bấm để chọn nhiều nhãn. Ctrl + bấm trên ảnh cũng thêm nhãn vào lựa chọn."
+                                 ItemsSource="{Binding Labels}">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid>
@@ -273,7 +306,18 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
 
-                        <TextBlock Style="{StaticResource Text.Label}" Margin="{StaticResource Gap.Top.MD}" Text="Độ trong suốt của nhãn" />
+                        <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap.Top.SM}">
+                            <Button Style="{StaticResource Button.Secondary}" Content="Chọn tất cả"
+                                    AutomationProperties.AutomationId="AnnotateSelectAllLabels"
+                                    Command="{Binding SelectAllLabelsCommand}" />
+                            <Button Style="{StaticResource Button.Danger}" Margin="{StaticResource Gap.Left.SM}"
+                                    AutomationProperties.AutomationId="AnnotateDeleteLabels"
+                                    Content="{Binding DeleteLabelsText}"
+                                    IsEnabled="{Binding HasLabelSelection}"
+                                    Command="{Binding DeleteSelectedCommand}" />
+                        </StackPanel>
+
+                        <TextBlock Style="{StaticResource Text.FieldHeader}" Margin="{StaticResource Gap.Top.MD}" Text="Độ trong suốt của nhãn" />
                         <Slider Minimum="0.2" Maximum="1" Value="{Binding LabelOpacity}" AutomationProperties.Name="Độ trong suốt" />
                     </StackPanel>
                 </ScrollViewer>
@@ -306,12 +350,45 @@
                 <DockPanel Margin="{StaticResource Inset.SM}">
                     <DockPanel DockPanel.Dock="Top">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Text.MetricSmall}" VerticalAlignment="Center"
+                                       Margin="{StaticResource Gap.Right.SM}" Text="{Binding SelectionText}" />
+                            <CheckBox VerticalAlignment="Center" Margin="{StaticResource Gap.Right.SM}"
+                                      Content="Chỉ đưa ảnh được chọn vào dataset"
+                                      ToolTip="Bật: dataset chỉ lấy ảnh có dấu chọn trên dải ảnh. Tắt: lấy mọi ảnh đã gán nhãn."
+                                      AutomationProperties.AutomationId="AnnotateSelectionOnly"
+                                      IsChecked="{Binding SelectionOnly}" />
+                            <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Right.SM}"
+                                    Content="Dừng gán" AutomationProperties.AutomationId="AnnotateAutoLabelStop"
+                                    Visibility="{Binding IsBatchRunning, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding CancelAutoLabelCommand}" />
+                            <ComboBox Style="{StaticResource Input.Combo}" Margin="{StaticResource Gap.Right.SM}"
+                                      Width="{StaticResource Layout.FilterWidth}" VerticalAlignment="Center"
+                                      AutomationProperties.AutomationId="AnnotateAutoLabelTask" AutomationProperties.Name="Gán tự động theo task"
+                                      ToolTip="Project có nhiều task: chọn task mà các nút Gán tự động làm (Detect ra box, Segment ra polygon)"
+                                      Visibility="{Binding HasAutoLabelTaskChoice, Converter={StaticResource BoolToVisibility}}"
+                                      ItemsSource="{Binding AutoLabelTasks}" DisplayMemberPath="Label"
+                                      SelectedItem="{Binding SelectedAutoLabelTask}" />
+                            <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Right.SM}"
+                                    Content="Gán tự động tất cả" AutomationProperties.AutomationId="AnnotateAutoLabelAll"
+                                    ToolTip="Gán tự động cho các ảnh chưa gán nhãn. Ảnh đã tích chọn vào dataset được giữ nguyên."
+                                    Visibility="{Binding IsAutoLabelEnabled, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding AutoLabelAllCommand}" />
+                            <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Right.SM}"
+                                    Content="Gán tự động" AutomationProperties.AutomationId="AnnotateAutoLabel"
+                                    ToolTip="Thêm nhãn do model đã chọn ở Cài đặt tìm được trên ảnh này (box cho Detect, polygon cho Segment)"
+                                    Visibility="{Binding IsAutoLabelEnabled, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding AutoLabelCommand}" />
                             <Button Style="{StaticResource Button.Secondary}" Content="Chép nhãn ảnh trước"
-                                    ToolTip="Chép nhãn và tag từ ảnh đứng trước" Command="{Binding CopyFromPreviousCommand}" />
+                                    ToolTipService.ShowDuration="30000"
+                                    ToolTip="Chép nhãn và tag từ ảnh đứng ngay trước ảnh này trong danh sách đầy đủ (không theo bộ lọc), co theo kích thước ảnh. Chỉ thêm vào, không xóa nhãn đang có, và hoàn tác được trong một lần. Hợp với camera cố định, vật nằm cùng chỗ giữa các ảnh liên tiếp."
+                                    Command="{Binding CopyFromPreviousCommand}" />
                             <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Left.SM}"
-                                    ToolTip="Ảnh không có vật thể (N)" Content="{Binding NullButtonText}"
+                                    ToolTipService.ShowDuration="30000"
+                                    ToolTip="{Binding Hints[ToggleNull]}" Content="{Binding NullButtonText}"
                                     Command="{Binding ToggleNullCommand}" />
                             <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Left.SM}"
+                                    ToolTipService.ShowDuration="30000"
+                                    ToolTip="Duyệt: xác nhận bạn đã kiểm tra nhãn của ảnh này (ảnh có nhãn hoặc ảnh Null). Nhãn do model gán có chấm tím cho tới khi duyệt, duyệt xong thành chấm xanh. Bấm lại để rút duyệt. Sửa một ảnh đã duyệt thì nó quay về Labeled và cần duyệt lại. Duyệt là dấu để bạn theo dõi ảnh nào đã kiểm; nó không chặn việc tạo dataset."
                                     Content="{Binding ReviewButtonText}" Command="{Binding ToggleReviewedCommand}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal">
@@ -326,10 +403,71 @@
                                       Width="{StaticResource Layout.FilterWidth}" AutomationProperties.Name="Lọc theo class"
                                       ItemsSource="{Binding ClassFilters}"
                                       DisplayMemberPath="Label" SelectedItem="{Binding ClassFilter}" />
+                            <TextBlock Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="{StaticResource Gap.Left.MD}"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="420"
+                                       AutomationProperties.AutomationId="AnnotateAutoLabelMessage"
+                                       Visibility="{Binding AutoLabelMessage, Converter={StaticResource NullToCollapsed}}"
+                                       ToolTip="{Binding AutoLabelMessage}" Text="{Binding AutoLabelMessage}" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Second row: bulk selection for the dataset (left) and deleting images (right) -->
+                    <DockPanel DockPanel.Dock="Top" Margin="{StaticResource Gap.Top.SM}">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="{StaticResource Gap.Right.SM}"
+                                       AutomationProperties.AutomationId="AnnotateDeleteMessage"
+                                       Visibility="{Binding DeleteMessage, Converter={StaticResource NullToCollapsed}}"
+                                       Text="{Binding DeleteMessage}" />
+                            <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Right.SM}"
+                                    Content="Hoàn tác xóa" AutomationProperties.AutomationId="AnnotateUndoDelete"
+                                    ToolTip="Đưa lại các ảnh vừa xóa"
+                                    Visibility="{Binding HasUndoDelete, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding UndoDeleteCommand}" />
+                            <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Right.SM}"
+                                    Content="Khôi phục ảnh đã xóa" AutomationProperties.AutomationId="AnnotateRestoreDeleted"
+                                    ToolTip="Đưa mọi ảnh đã xóa trở lại project, với trạng thái và nhãn như trước khi xóa"
+                                    Visibility="{Binding HasDeleted, Converter={StaticResource BoolToVisibility}}"
+                                    Command="{Binding RestoreDeletedCommand}" />
+                            <Button Style="{StaticResource Button.Danger}" Content="Xóa ảnh"
+                                    AutomationProperties.AutomationId="AnnotateDeleteImages"
+                                    ToolTipService.ShowDuration="30000"
+                                    ToolTip="{Binding Hints[DeleteImage]}"
+                                    Command="{Binding DeleteImagesCommand}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" Margin="{StaticResource Gap.Right.SM}"
+                                        Visibility="{Binding CanConvertBoxes, Converter={StaticResource BoolToVisibility}}">
+                                <Button Style="{StaticResource Button.Secondary}" Content="Box thành polygon (SAM)"
+                                        AutomationProperties.AutomationId="AnnotateConvertBoxes"
+                                        ToolTipService.ShowDuration="30000"
+                                        ToolTip="Thay các box của ảnh này bằng polygon: SAM cắt vật thể trong mỗi box, cùng class. Box SAM không cắt được thì thành polygon hình chữ nhật. Ảnh chỉ còn polygon (mỗi ảnh chỉ có một loại hình), hoàn tác được trong một lần. Cần model SAM (Cài đặt)."
+                                        Command="{Binding ConvertBoxesCommand}" />
+                                <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Left.SM}"
+                                        Content="Chuyển tất cả ảnh" AutomationProperties.AutomationId="AnnotateConvertAllBoxes"
+                                        ToolTipService.ShowDuration="30000"
+                                        ToolTip="Làm như nút bên cạnh cho mọi ảnh trong project có box, mỗi ảnh một lần hoàn tác. Dùng khi bạn đã có bộ nhãn box (tự vẽ hoặc do model detect gán) và muốn bộ dữ liệu Segment. Dataset Detect vẫn xuất được từ polygon."
+                                        Command="{Binding ConvertAllBoxesCommand}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal"
+                                        Visibility="{Binding SelectionOnly, Converter={StaticResource BoolToVisibility}}">
+                            <Button Style="{StaticResource Button.Secondary}" Content="Chọn tất cả"
+                                    AutomationProperties.AutomationId="AnnotateSelectAll"
+                                    ToolTip="Tích chọn mọi ảnh đang hiện theo bộ lọc (trạng thái, class). Ảnh bị lọc ẩn không bị đổi."
+                                    Command="{Binding SelectAllShownCommand}" />
+                            <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Left.SM}"
+                                    Content="Bỏ chọn tất cả" AutomationProperties.AutomationId="AnnotateClearSelection"
+                                    ToolTip="Bỏ tích mọi ảnh đang hiện theo bộ lọc"
+                                    Command="{Binding ClearShownSelectionCommand}" />
+                            <Button Style="{StaticResource Button.Secondary}" Margin="{StaticResource Gap.Left.SM}"
+                                    Content="Đảo chọn" AutomationProperties.AutomationId="AnnotateInvertSelection"
+                                    ToolTip="Ảnh đang tích thì bỏ, ảnh chưa tích thì tích, trong số ảnh đang hiện theo bộ lọc"
+                                    Command="{Binding InvertShownSelectionCommand}" />
+                            </StackPanel>
                         </StackPanel>
                     </DockPanel>
 
                     <ListBox x:Name="ThumbList" Margin="{StaticResource Gap.Top.SM}" AutomationProperties.Name="Danh sách ảnh"
+                             SelectionMode="Extended"
                              ItemsSource="{Binding Images}" SelectedItem="{Binding SelectedImage}"
                              ScrollViewer.VerticalScrollBarVisibility="Disabled"
                              SelectionChanged="OnThumbSelectionChanged">
@@ -351,8 +489,19 @@
                                                  Fill="{StaticResource Brush.Background.Surface}" StrokeThickness="1"
                                                  Stroke="{StaticResource Brush.Status.Neutral}" StrokeDashArray="1.5,1.5"
                                                  Visibility="{Binding Status, Converter={StaticResource EqualsToVisibility}, ConverterParameter=Null}" />
-                                        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Top" Margin="{StaticResource Inset.XS}"
-                                                   Style="{StaticResource Text.MetricSmall}" Text="{Binding LabelCount}" />
+                                        <Ellipse Width="{StaticResource Layout.StatusDotSize}" Height="{StaticResource Layout.StatusDotSize}"
+                                                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{StaticResource Inset.XS}"
+                                                 Fill="{StaticResource Brush.ImageStatus.AutoLabeled}"
+                                                 ToolTip="Nhãn do model gán, chưa duyệt"
+                                                 Visibility="{Binding ShowAutoDot, Converter={StaticResource BoolToVisibility}}" />
+                                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="{StaticResource Inset.XS}"
+                                                Background="{StaticResource Brush.Overlay.Widget}" CornerRadius="{StaticResource Radius.SM}" Padding="4,0">
+                                            <TextBlock Style="{StaticResource Text.MetricSmall}" Text="{Binding LabelCount}" />
+                                        </Border>
+                                        <CheckBox HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="{StaticResource Inset.XS}"
+                                                  AutomationProperties.Name="Chọn ảnh vào dataset" ToolTip="Đưa ảnh này vào dataset"
+                                                  IsChecked="{Binding InDataset}"
+                                                  Visibility="{Binding DataContext.SelectionOnly, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolToVisibility}}" />
                                     </Grid>
                                     <TextBlock Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis"
                                                Text="{Binding FileName}" ToolTip="{Binding FileName}" />

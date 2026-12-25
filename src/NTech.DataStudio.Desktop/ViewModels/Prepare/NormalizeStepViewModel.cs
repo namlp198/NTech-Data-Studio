@@ -40,9 +40,11 @@ public sealed partial class NormalizeStepViewModel : PrepareStepViewModel
     [NotifyPropertyChangedFor(nameof(IsDownscale))]
     [NotifyPropertyChangedFor(nameof(IsTile))]
     [NotifyPropertyChangedFor(nameof(IsRoi))]
+    [NotifyPropertyChangedFor(nameof(MethodHelp))]
     private Option<GeometryMethod> _selectedMethod;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MaxEdgeHelp))]
     private int _selectedMaxEdge = 2048;
 
     [ObservableProperty]
@@ -57,9 +59,11 @@ public sealed partial class NormalizeStepViewModel : PrepareStepViewModel
     private PixelRect? _roi;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FormatHelp))]
     private Option<MasterFormat> _selectedFormat;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MonoHelp))]
     private Option<MonoMode> _selectedMono;
 
     [ObservableProperty]
@@ -130,6 +134,14 @@ public sealed partial class NormalizeStepViewModel : PrepareStepViewModel
         new Option<MonoMode>("Ảnh mono giữ 1 kênh", MonoMode.KeepOneChannel),
         new Option<MonoMode>("Ảnh mono nhân thành 3 kênh", MonoMode.TripleChannel)
     };
+
+    public string ProfileHelp => NormalizeHelp.Profile;
+    public string MinObjectHelp => NormalizeHelp.MinObject;
+    public string LockedHelp => NormalizeHelp.Locked;
+    public OptionHelp MethodHelp => NormalizeHelp.Method(SelectedMethod.Value);
+    public OptionHelp MaxEdgeHelp => NormalizeHelp.MaxEdge(SelectedMaxEdge);
+    public OptionHelp FormatHelp => NormalizeHelp.Format(SelectedFormat.Value);
+    public OptionHelp MonoHelp => NormalizeHelp.Mono(SelectedMono.Value);
 
     public bool IsDownscale => SelectedMethod.Value == GeometryMethod.Downscale;
     public bool IsTile => SelectedMethod.Value == GeometryMethod.Tile;
@@ -341,7 +353,10 @@ public override Task ReloadAsync() => RunAsync("Đang đọc project", (store, _
         }
 
         if (change == ConfigChange.MastersWillBeRebuilt
-            && !_prompt.Confirm("Cấu hình khác lần trước. Toàn bộ ảnh master sẽ được tạo lại; ảnh gốc không bị ảnh hưởng. Tiếp tục?"))
+            && !_prompt.Confirm(
+                "Tạo lại ảnh master",
+                "Cấu hình khác lần trước. Toàn bộ ảnh master sẽ được tạo lại; ảnh gốc không bị ảnh hưởng. Tiếp tục?",
+                "Tạo lại"))
             return;
 
         await RunAsync("Đang chuẩn hóa", (store, progress, token) =>

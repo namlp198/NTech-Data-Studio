@@ -1,5 +1,6 @@
 using NTech.DataStudio.Domain.Annotations;
 using NTech.DataStudio.Domain.Geometry;
+using NTech.DataStudio.Domain.Profiles;
 
 namespace NTech.DataStudio.Application.Annotate;
 
@@ -20,6 +21,10 @@ public sealed class AnnotationEditor
     private readonly HashSet<Guid> _hidden = new();
     private readonly HashSet<Guid> _locked = new();
     private Drag? _drag;
+    private IReadOnlyList<TaskKind> _targetTasks = Array.Empty<TaskKind>();
+    private MagicPolygonController? _magic;
+    private PixelPoint? _magicStart;
+    private bool _magicRefine;
 
     public AnnotationEditor(AnnotateService service, AnnotationClipboard clipboard)
     {
@@ -35,8 +40,80 @@ public sealed class AnnotationEditor
 
     public ImageDocument? Document { get; private set; }
     public AnnotateTool Tool { get; private set; } = AnnotateTool.Select;
+    /// <summary>What the project is for; the drawing tools that fit none of its tasks are off (decisions 0014 and 0019). Empty allows all.</summary>
+    public IReadOnlyList<TaskKind> TargetTasks
+    {
+        get => _targetTasks;
+        set
+        {
+            value ??= Array.Empty<TaskKind>();
+            if (_targetTasks.SequenceEqual(value)) return;
+            _targetTasks = value;
+            if (!TaskTools.Allows(value, Tool)) SetTool(AnnotateTool.Select);
+            else RaiseChanged();
+        }
+    }
+
+    /// <summary>The state of the Magic polygon tool; null when the app has no segmenter.</summary>
+    public MagicPolygonController? Magic
+    {
+        get => _magic;
+        set
+        {
+            if (_magic is not null) _magic.Accepted -= OnMagicAccepted;
+            _magic = value;
+            if (_magic is not null)
+            {
+                _magic.Accepted += OnMagicAccepted;
+                _magic.SetActive(Tool == AnnotateTool.MagicPolygon);
+            }
+        }
+    }
+
     public long? ActiveClassId { get; set; }
-    public Guid? SelectedId { get; private set; }
+    private Guid? _selectedId;
+    private readonly List<Guid> _extraSelected = new();
+
+    /// <summary>The main selected label: the one with handles, and the target of vertex edits. Setting it drops any extra selection.</summary>
+    public Guid? SelectedId
+    {
+        get => _selectedId;
+        private set
+        {
+            _selectedId = value;
+            _extraSelected.Clear();
+        }
+    }
+
+    /// <summary>Every selected label: the main one first, then the ones added with Ctrl+click or the label list.</summary>
+    public IReadOnlyList<Guid> SelectedIds =>
+        (_selectedId is { } main ? new[] { main } : Array.Empty<Guid>()).Concat(_extraSelected).ToList();
+
+    public bool IsSelected(Guid id) => _selectedId == id || _extraSelected.Contains(id);
+
+    /// <summary>Selected labels still on the image.</summary>
+    public int SelectionCount => Document is null ? 0 : SelectedIds.Count(id => Document.Find(id) is not null);
+
+    /// <summary>Ctrl+click: adds the label to the selection, or takes it out when it is in.</summary>
+    public void ToggleInSelection(Guid id)
+    {
+        if (Document?.Find(id) is null) return;
+
+        var all = SelectedIds.ToList();
+        if (!all.Remove(id)) all.Add(id);
+        SelectMany(all);
+    }
+
+    /// <summary>Replaces the selection; the first id becomes the main one.</summary>
+    public void SelectMany(IEnumerable<Guid> ids)
+    {
+        var wanted = ids.Where(id => Document?.Find(id) is not null).Distinct().ToList();
+        SelectedId = wanted.Count > 0 ? wanted[0] : null;
+        _extraSelected.AddRange(wanted.Skip(1));
+        RaiseChanged();
+    }
+
+    public void SelectAll() => SelectMany(Document?.Annotations.Select(annotation => annotation.Id) ?? Enumerable.Empty<Guid>());
     public AnnotationDrawingSession? Drawing { get; private set; }
 
     /// <summary>The shape being dragged, before the drag is saved.</summary>
@@ -50,7 +127,16 @@ public sealed class AnnotationEditor
     public IReadOnlySet<Guid> Locked => _locked;
 
     public Annotation? Selected => SelectedId is { } id ? Document?.Find(id) : null;
+
+    private List<Annotation> SelectedAnnotations() =>
+        Document is null
+            ? new List<Annotation>()
+            : SelectedIds.Select(id => Document.Find(id)).OfType<Annotation>().ToList();
     public bool IsDrawingTool => Tool is AnnotateTool.Box or AnnotateTool.Polygon or AnnotateTool.RotatedBox;
+    public bool IsMagicTool => Tool == AnnotateTool.MagicPolygon;
+
+    /// <summary>The box being dragged with the Magic polygon tool; null when no drag is going on.</summary>
+    public PixelRect? MagicDragBox { get; private set; }
 
     public void Open(ImageDocument? document)
     {
@@ -61,6 +147,7 @@ public sealed class AnnotationEditor
         PreviewPoints = null;
         SelectedId = null;
         Message = null;
+        Magic?.Reset();
         _hidden.Clear();
         _locked.Clear();
         RaiseChanged();
@@ -68,8 +155,18 @@ public sealed class AnnotationEditor
 
     public void SetTool(AnnotateTool tool)
     {
+        if (!TaskTools.Allows(TargetTasks, tool))
+        {
+            Message = $"Công cụ này {TaskTools.WhyOff(TargetTasks, tool)}. Đổi task ở màn hình Project.";
+            RaiseChanged();
+            return;
+        }
+
         Cancel();
         Tool = tool;
+        Magic?.SetActive(tool == AnnotateTool.MagicPolygon);
+        _magicStart = null;
+        MagicDragBox = null;
         RaiseChanged();
     }
 
@@ -88,7 +185,7 @@ public sealed class AnnotationEditor
     /// <summary>The next tool (+1) or the previous one (-1) in rail order, wrapping around.</summary>
     public void CycleTool(int step)
     {
-        var tools = Enum.GetValues<AnnotateTool>();
+        var tools = Enum.GetValues<AnnotateTool>().Where(tool => TaskTools.Allows(TargetTasks, tool)).ToArray();
         var index = Array.IndexOf(tools, Tool);
         SetTool(tools[((index + step) % tools.Length + tools.Length) % tools.Length]);
     }
@@ -121,24 +218,164 @@ public sealed class AnnotationEditor
 
     // ---- pointer ----
 
-    public void PointerDown(PixelPoint point, double tolerance, int clickCount = 1)
+    /// <param name="refine">Shift held: with the Magic polygon tool, add a point to refine the outline instead of accepting it.</param>
+    /// <param name="additive">Ctrl held: with the Select tool, add the label under the pointer to the selection (or take it out).</param>
+    public void PointerDown(PixelPoint point, double tolerance, int clickCount = 1, bool refine = false, bool additive = false)
     {
         if (Document is null) return;
         Message = null;
+
+        if (Tool == AnnotateTool.Select && additive)
+        {
+            if (HitTest(point, tolerance) is { } hit) ToggleInSelection(hit.Id);
+            return;
+        }
 
         if (Tool == AnnotateTool.Select)
             SelectDown(point, tolerance, clickCount);
         else if (IsDrawingTool)
             DrawDown(point, tolerance);
+        else if (Tool == AnnotateTool.MagicPolygon)
+            MagicDown(point, refine);
 
         RaiseChanged();
+    }
+
+    /// <summary>Right click with the Magic polygon tool: a point on what the outline should leave out. True when the tool took it.</summary>
+    public bool SecondaryDown(PixelPoint point)
+    {
+        if (Document is null || Tool != AnnotateTool.MagicPolygon || Magic is null || Magic.BoxMode) return false;
+
+        Magic.AddPrompt(point, positive: false);
+        return true;
+    }
+
+    private void OnMagicAccepted(IReadOnlyList<PixelPoint> outline) => CommitPolygon(outline);
+
+    private void MagicDown(PixelPoint point, bool refine)
+    {
+        if (Magic is null) return;
+
+        if (Magic.Unavailable is { } why)
+        {
+            Message = why;
+            return;
+        }
+
+        if (ActiveClassId is null)
+        {
+            Message = "Hãy chọn class trước khi vẽ.";
+            return;
+        }
+
+        // What it means waits for the button to come up: a click takes the object under it, a drag takes what the box holds.
+        SelectedId = null;
+        _magicStart = point;
+        _magicRefine = refine;
+        MagicDragBox = null;
+    }
+
+    private void MagicMove(PixelPoint point, double tolerance)
+    {
+        if (_magicStart is not { } start)
+        {
+            Magic?.Hover(point);
+            return;
+        }
+
+        MagicDragBox = Magic?.BoxMode == true && start.DistanceTo(point) > tolerance * 2 ? PixelRect.FromCorners(start, point) : null;
+        RaiseChanged();
+    }
+
+    private void MagicUp()
+    {
+        if (_magicStart is not { } start) return;
+
+        var box = MagicDragBox;
+        _magicStart = null;
+        MagicDragBox = null;
+        if (Magic is null) return;
+
+        if (Magic.BoxMode)
+        {
+            if (box is { } dragged) _ = Magic.AcceptBoxAsync(dragged);
+            else Message = "Đang bật chế độ kéo khung: hãy kéo một khung quanh vật thể.";
+        }
+        else if (_magicRefine) Magic.AddPrompt(start, positive: true);
+        else _ = Magic.AcceptAsync(start);
+    }
+
+    /// <summary>Makes an outline from the Magic polygon tool a polygon label of the active class.</summary>
+    /// <summary>
+    /// Puts what a model found on the image as one edit, so one undo takes all of it back. With
+    /// <paramref name="replaceExisting"/> the labels already there go in the same edit (locked ones stay). The image stays
+    /// Labeled until it is reviewed.
+    /// </summary>
+    public bool AddAutoLabels(IReadOnlyList<Annotation> labels, bool replaceExisting = false)
+    {
+        if (Document is null || labels.Count == 0) return false;
+
+        // Replacing removes the labels of the kind being generated only: a project with Detect and Segment keeps its boxes when polygons are redone.
+        var before = replaceExisting
+            ? Document.Annotations.Where(annotation => !_locked.Contains(annotation.Id) && labels.Any(label => label.Kind == annotation.Kind)).ToList()
+            : new List<Annotation>();
+        if (before.Count > 0) SelectedId = null;
+        return Run(new EditRequest(before, labels, Array.Empty<long>(), Array.Empty<long>())) is not null;
+    }
+
+    /// <summary>The boxes of a conversion give way to its polygons, as one edit (one Undo brings the boxes back; decision 0022).</summary>
+    public bool ApplyConversion(BoxConversion conversion)
+    {
+        if (Document is null || conversion.Polygons.Count == 0) return false;
+
+        SelectedId = null;
+        return Run(new EditRequest(conversion.Boxes, conversion.Polygons, Array.Empty<long>(), Array.Empty<long>())) is not null;
+    }
+
+    /// <summary>The boxes of this image that a conversion would take (locked ones stay as they are).</summary>
+    public IReadOnlyList<Annotation> ConvertibleBoxes() =>
+        Document is null
+            ? Array.Empty<Annotation>()
+            : Document.Annotations.Where(annotation => annotation.Kind == ShapeKind.Box && !_locked.Contains(annotation.Id)).ToList();
+
+    public bool CommitPolygon(IReadOnlyList<PixelPoint> outline)
+    {
+        if (Document is null) return false;
+
+        if (ActiveClassId is not { } classId)
+        {
+            Message = "Hãy chọn class trước khi vẽ.";
+            RaiseChanged();
+            return false;
+        }
+
+        var points = outline.Select(point => point.ClampTo(Document.Width, Document.Height)).ToList();
+        if (points.Count < 3 || PolygonMath.Area(points) < 1 || PolygonMath.HasSelfIntersection(points, true))
+        {
+            Message = "Vùng tách được không thành đa giác hợp lệ. Thử bấm chỗ khác.";
+            RaiseChanged();
+            return false;
+        }
+
+        var now = _service.Now;
+        var created = new Annotation(
+            Guid.NewGuid(), Document.ImageId, classId, ShapeKind.Polygon, points, AnnotationSource.Manual, now, now);
+        if (Run(EditRequest.Add(new[] { created })) is not null)
+            SelectedId = created.Id;
+
+        RaiseChanged();
+        return true;
     }
 
     public void PointerMove(PixelPoint point, double tolerance)
     {
         if (Document is null) return;
 
-        if (Drawing is not null)
+        if (Tool == AnnotateTool.MagicPolygon)
+        {
+            MagicMove(point, tolerance);
+        }
+        else if (Drawing is not null)
         {
             Drawing.UpdateCandidate(point);
             RaiseChanged();
@@ -153,6 +390,13 @@ public sealed class AnnotationEditor
     public void PointerUp(PixelPoint point, double tolerance)
     {
         if (Document is null) return;
+
+        if (Tool == AnnotateTool.MagicPolygon)
+        {
+            MagicUp();
+            RaiseChanged();
+            return;
+        }
 
         if (Drawing is { } session)
         {
@@ -216,6 +460,12 @@ public sealed class AnnotationEditor
     /// <summary>Backspace while drawing: drops the last vertex, or the whole shape when only one is left.</summary>
     public void UndoPoint()
     {
+        if (Tool == AnnotateTool.MagicPolygon)
+        {
+            Magic?.UndoPrompt();
+            return;
+        }
+
         if (Drawing is null) return;
 
         if (!Drawing.UndoLastVertex())
@@ -233,26 +483,41 @@ public sealed class AnnotationEditor
 
     // ---- actions on the selection and the image ----
 
+    /// <summary>Deletes every selected label in one edit (one Undo brings them back). Locked ones stay.</summary>
     public bool DeleteSelected()
     {
-        if (Selected is not { } annotation) return false;
-        if (_locked.Contains(annotation.Id))
+        var targets = SelectedAnnotations();
+        if (targets.Count == 0) return false;
+
+        var removable = targets.Where(annotation => !_locked.Contains(annotation.Id)).ToList();
+        if (removable.Count == 0)
         {
-            Message = "Nhãn đang bị khóa.";
+            Message = targets.Count == 1 ? "Nhãn đang bị khóa." : "Các nhãn đã chọn đều đang bị khóa.";
             RaiseChanged();
             return false;
         }
 
+        var kept = targets.Count - removable.Count;
         SelectedId = null;
-        return Run(EditRequest.Remove(new[] { annotation })) is not null;
+        var done = Run(EditRequest.Remove(removable)) is not null;
+        if (done && kept > 0)
+        {
+            Message = $"Đã xóa {removable.Count} nhãn; {kept} nhãn đang khóa được giữ lại.";
+            RaiseChanged();
+        }
+
+        return done;
     }
 
+    /// <summary>Gives every selected label this class, in one edit.</summary>
     public bool ChangeSelectedClass(long classId)
     {
-        if (Selected is not { } annotation || annotation.ClassId == classId || _locked.Contains(annotation.Id))
-            return false;
+        var before = SelectedAnnotations().Where(annotation => annotation.ClassId != classId && !_locked.Contains(annotation.Id)).ToList();
+        if (before.Count == 0) return false;
 
-        return Run(EditRequest.Replace(annotation, annotation.WithClass(classId, _service.Now))) is not null;
+        var now = _service.Now;
+        var after = before.Select(annotation => annotation.WithClass(classId, now)).ToList();
+        return Run(new EditRequest(before, after, Array.Empty<long>(), Array.Empty<long>())) is not null;
     }
 
     /// <summary>The tag tool: a class is on the image or not.</summary>
@@ -311,8 +576,21 @@ public sealed class AnnotationEditor
 
     private void SelectDown(PixelPoint point, double tolerance, int clickCount)
     {
-        if (Selected is { } selected && !_locked.Contains(selected.Id))
+        if (Selected is { } selected && !_locked.Contains(selected.Id) && _extraSelected.Count == 0)
         {
+            // Double click on a vertex takes it away; on an edge it adds one.
+            if (clickCount >= 2 && selected.Kind == ShapeKind.Polygon
+                && ShapeEditing.HitVertex(selected.Points, point, tolerance) is >= 0 and var doomed)
+            {
+                if (ShapeEditing.RemoveVertex(selected.Points, doomed) is { } fewer)
+                    Run(EditRequest.Replace(selected, selected.WithPoints(fewer, _service.Now)));
+                else
+                    Message = selected.Points.Count <= 3
+                        ? "Polygon cần ít nhất 3 đỉnh."
+                        : "Bỏ đỉnh này làm polygon tự cắt nhau.";
+                return;
+            }
+
             if (clickCount >= 2 && selected.Kind == ShapeKind.Polygon
                 && ShapeEditing.HitEdge(selected.Points, point, tolerance) is { } edge)
             {
@@ -493,6 +771,12 @@ public sealed class AnnotationEditor
             }
 
             return edit;
+        }
+        catch (ShapeMixException exception)
+        {
+            Message = exception.Message;
+            RaiseChanged();
+            return null;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

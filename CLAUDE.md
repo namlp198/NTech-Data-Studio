@@ -66,6 +66,11 @@ Bạn là Claude Code, làm việc như senior coding assistant trong repo `NTec
 - Phím tắt của Annotate là chữ đơn nên bộ gõ tiếng Việt Telex (Unikey, EVKey) làm hỏng chúng (gõ `e` hai lần thành `ê`, app nhận Backspace). Tắt IME ở WPF không chặn được bộ gõ ở mức hệ điều hành. Đừng gán phím chữ lặp được hoặc là phím Telex (a, e, o, d, w, s, f, r, x, j, z) cho việc cần nhấn liên tiếp; Q dùng để đổi công cụ vì Telex không đụng tới nó. Khi tự kiểm bằng SendKeys trên máy có Telex bật, thấy phím rơi thì xem nó có thành Backspace không.
 - Menu chuột phải dựng bằng `Controls/AppContextMenu` (từ RoboStation); mục có con tự hiện mũi tên và mở menu con nhờ Popup trong template `MenuItem` ở `Menus.xaml`. Mục không có header cần tooltip để có tên cho trình đọc màn hình.
 
+- Phím tắt của Annotate đọc từ `SettingsService.Shortcuts` (quyết định 0015), không viết cứng trong `HandleKey`. Thêm hành động thì thêm vào `ShortcutAction` và `ShortcutCatalog` (phím mặc định không được trùng; test kiểm), rồi xử lý ở `AnnotateViewModel.Run`. Tooltip lấy chữ từ `ShortcutHints`; đừng viết tên phím vào tooltip. Tên trong `ShortcutAction` nằm trong `settings.json` của người dùng: không đổi tên.
+- Khi thử app bằng UI Automation, `settings.json` thật nằm ở `%APPDATA%\NTech\DataStudio`: sao lưu và khôi phục nó trong script, đừng để lại phím đã đổi.
+
+- Magic polygon (quyết định 0016): bộ mã hóa SAM phải nhận ảnh **đã resize cạnh dài về 1024** (RGB 0..255 float, HWC); đưa ảnh gốc thì mask lệch tỉ lệ. `orig_im_size` của bộ giải mã là cỡ ảnh đã resize, không phải cỡ master. Ranh giới là `ISmartSegmenter`: logic công cụ test bằng segmenter giả (`MagicPolygonTests`), còn `SamSegmenterTests` cần model thật và trả về sớm khi thiếu, nên chạy trên máy có model. File model không vào repo hay installer. `onnxruntime.dll` nằm trong danh sách kiểm tra của `scripts\build.ps1`. Mọi điểm và khung đưa cho `SegmentAsync` phải nằm trong `region` đã phân tích (ngoài thì trả null, không đoán). Ở công cụ Magic, nhấn chuột chỉ ghi nhớ điểm bắt đầu; bấm hay kéo khung được quyết định lúc nhả (`AnnotationEditor.MagicUp`), nên test phải gọi cả `PointerDown` và `PointerUp`. Khi thêm công cụ vào `AnnotateTool`, thứ tự enum là thứ tự Q quay vòng (có test).
+
 ## Bẫy đã biết của Trainer
 
 - Trên Linux, solution có WPF không build được: dùng `NTech.DataStudio.Trainer.slnf`. Trainer không tham chiếu project nào của Data Studio.
@@ -98,7 +103,7 @@ dotnet test NTech.DataStudio.slnx
 dotnet run --project src\NTech.DataStudio.Desktop
 ```
 
-Đổi script, `installer/NTech-DataStudio.iss` hay cách publish thì chạy `scripts\deploy.bat -SkipTests` và cài thử installer vào thư mục tạm (`/VERYSILENT /CURRENTUSER /DIR=...`), rồi chạy app đã cài và gỡ ra. Đừng đóng gói hay chép installer đi nơi khác khi chưa được yêu cầu.
+Đổi script, `installer/NTech-LabelingStudio.iss` hay cách publish thì chạy `scripts\deploy.bat -SkipTests` và cài thử installer vào thư mục tạm (`/VERYSILENT /CURRENTUSER /DIR=...`), rồi chạy app đã cài và gỡ ra. Đừng đóng gói hay chép installer đi nơi khác khi chưa được yêu cầu.
 
 Báo đúng những gì đã chạy và kết quả, cùng những gì còn cần người kiểm tra.
 
