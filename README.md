@@ -45,6 +45,6 @@ scripts\deploy.bat -Version 0.2.0 -Destination \\server\releases\DataStudio
 - [Kiến trúc](docs/architecture/ARCHITECTURE.md), [mô hình dữ liệu](docs/architecture/DATA_MODEL.md), [pipeline](docs/architecture/PIPELINE.md)
 - [Design system](docs/design/DESIGN_SYSTEM.md), [UI guidelines](docs/design/UI_GUIDELINES.md)
 - Màn hình: [Prepare](docs/design/screens/PREPARE.md), [Annotate](docs/design/screens/ANNOTATE.md), [Dataset](docs/design/screens/DATASET.md), [Export](docs/design/screens/EXPORT.md)
-- [NTech Trainer](trainer/README.md): cách dùng, và [thiết kế](docs/trainer/TRAINER_SYSTEM_DESIGN.md)
+- NTech Trainer: repo [NTech-Trainer](https://github.com/namlp198/NTech-Trainer)
 - [Quyết định kiến trúc](decisions/0000_INDEX.md)
 - [Quy trình làm việc với AI](docs/README_AI_WORKFLOW.md)
